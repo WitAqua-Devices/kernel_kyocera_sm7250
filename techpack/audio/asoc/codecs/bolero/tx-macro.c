@@ -1,3 +1,7 @@
+/*
+ * This software is contributed or developed by KYOCERA Corporation.
+ * (C) 2022 KYOCERA Corporation
+ */
 // SPDX-License-Identifier: GPL-2.0-only
 /* Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
@@ -2823,7 +2827,13 @@ undefined_rate:
 }
 
 static const struct tx_macro_reg_mask_val tx_macro_reg_init[] = {
+/* EB1065C Start AUD_18_0048 */
+#ifndef CONFIG_KYOCERA_MSND
 	{BOLERO_CDC_TX0_TX_PATH_SEC7, 0x3F, 0x0A},
+#else
+	{BOLERO_CDC_TX0_TX_PATH_SEC7, 0x3F, 0x1F},
+#endif
+/* EB1065C End AUD_18_0048 */
 };
 
 static int tx_macro_init(struct snd_soc_component *component)

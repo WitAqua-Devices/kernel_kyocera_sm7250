@@ -128,6 +128,18 @@ void cam_res_mgr_gpio_free_arry(struct device *dev,
 int cam_res_mgr_gpio_set_value(unsigned int gpio, int value);
 
 /**
+ * @brief: Get GPIO power level
+ *
+ *  Add ref count support for shared GPIOs.
+ *
+ * @gpio   : The GPIO number
+ *
+ * @return Level of GPIO. Negative in case of error. Zero otherwise.
+ * -EINVAL will be returned if the gpio can't be found in gpio_res_list.
+ */
+int cam_res_mgr_gpio_get_value(unsigned int gpio);
+
+/**
  * @brief: Config the shared clk ref count
  *
  *  Config the shared clk ref count..

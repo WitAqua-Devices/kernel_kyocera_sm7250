@@ -543,6 +543,41 @@ void cam_res_mgr_gpio_free_arry(struct device *dev,
 }
 EXPORT_SYMBOL(cam_res_mgr_gpio_free_arry);
 
+int cam_res_mgr_gpio_get_value(unsigned int gpio)
+{
+	int rc = 0;
+	bool found = false;
+	struct cam_gpio_res *gpio_res = NULL;
+
+	if (cam_res && cam_res->shared_gpio_enabled) {
+		mutex_lock(&cam_res->gpio_res_lock);
+		list_for_each_entry(gpio_res, &cam_res->gpio_res_list, list) {
+			if (gpio == gpio_res->gpio) {
+				found = true;
+				break;
+			}
+		}
+		mutex_unlock(&cam_res->gpio_res_lock);
+	}
+
+	/*
+	 * Set the value directly if can't find the gpio from
+	 * gpio_res_list, otherwise, need add ref count support
+	 **/
+	if (!found) {
+		rc = gpio_get_value(gpio);
+		CAM_DBG(CAM_RES,
+				"NOT FOUND GET GPIO(%d) : %d", gpio, rc);
+	} else {
+		rc = gpio_get_value(gpio);
+		CAM_DBG(CAM_RES,
+				"FOUND GET GPIO(%d) : %d", gpio, rc);
+	}
+
+	return rc;
+}
+EXPORT_SYMBOL(cam_res_mgr_gpio_get_value);
+
 int cam_res_mgr_gpio_set_value(unsigned int gpio, int value)
 {
 	int rc = 0;

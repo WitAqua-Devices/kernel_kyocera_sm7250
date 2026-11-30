@@ -20,6 +20,8 @@
 #include "dsi_pwr.h"
 #include "sde_dbg.h"
 #include "dsi_parser.h"
+// KCTP_CUST
+#include "../kyocera/kdisp_com.h"
 
 #define to_dsi_display(x) container_of(x, struct dsi_display, host)
 #define INT_BASE_10 10
@@ -572,6 +574,13 @@ static bool dsi_display_validate_reg_read(struct dsi_panel *panel)
 		for (i = 0; i < len; ++i) {
 			if (config->return_buf[i] !=
 				config->status_value[group + i]) {
+#ifdef KCTP_CUST
+				if ((j == 0)&&(i == 0)) {
+					DSI_ERR("[KCDISP] %s power_state check error\n");
+					kdisp_connect_set_dsi_read_result(PANEL_NOT_FOUND);
+				}
+#endif /* KCTP_CUST */
+
 				DRM_ERROR("mismatch: 0x%x\n",
 						config->return_buf[i]);
 				break;
@@ -689,6 +698,9 @@ static int dsi_display_validate_status(struct dsi_display_ctrl *ctrl,
 		rc = dsi_display_validate_reg_read(panel);
 		if (!rc) {
 			rc = -EINVAL;
+#ifdef KCTP_CUST
+			kdisp_touch_set_esd_status(PANEL_STATE_ERR);
+#endif /* KCTP_CUST */
 			goto exit;
 		}
 	}
@@ -1830,6 +1842,80 @@ static int dsi_display_set_ulps(struct dsi_display *display, bool enable)
 	return 0;
 }
 
+#ifdef KCTP_CUST
+static int dsi_display_force_set_ulps(struct dsi_display *display, bool enable)
+{
+	int rc = 0;
+	int i = 0;
+	struct dsi_display_ctrl *m_ctrl, *ctrl;
+
+
+	pr_err("[Disp]%s: =START= onoff=%d\n",__func__, enable);
+	if (!display) {
+		DSI_ERR("Invalid params\n");
+		return -EINVAL;
+	}
+
+	m_ctrl = &display->ctrl[display->cmd_master_idx];
+	/*
+	 * ULPS entry-exit can be either through the DSI controller or
+	 * the DSI PHY depending on hardware variation. For some chipsets,
+	 * both controller version and phy version ulps entry-exit ops can
+	 * be present. To handle such cases, send ulps request through PHY,
+	 * if ulps request is handled in PHY, then no need to send request
+	 * through controller.
+	 */
+
+	rc = dsi_phy_set_ulps(m_ctrl->phy, &display->config, enable,
+			display->clamp_enabled);
+
+	if (rc == DSI_PHY_ULPS_ERROR) {
+		DSI_ERR("Ulps PHY state change(%d) failed\n", enable);
+		return -EINVAL;
+	}
+
+	else if (rc == DSI_PHY_ULPS_HANDLED) {
+		display_for_each_ctrl(i, display) {
+			ctrl = &display->ctrl[i];
+			if (!ctrl->ctrl || (ctrl == m_ctrl))
+				continue;
+
+			rc = dsi_phy_set_ulps(ctrl->phy, &display->config,
+					enable, display->clamp_enabled);
+			if (rc == DSI_PHY_ULPS_ERROR) {
+				DSI_ERR("Ulps PHY state change(%d) failed\n",
+						enable);
+				return -EINVAL;
+			}
+		}
+	}
+
+	else if (rc == DSI_PHY_ULPS_NOT_HANDLED) {
+		rc = dsi_ctrl_set_ulps(m_ctrl->ctrl, enable);
+		if (rc) {
+			DSI_ERR("Ulps controller state change(%d) failed\n",
+					enable);
+			return rc;
+		}
+		display_for_each_ctrl(i, display) {
+			ctrl = &display->ctrl[i];
+			if (!ctrl->ctrl || (ctrl == m_ctrl))
+				continue;
+
+			rc = dsi_ctrl_set_ulps(ctrl->ctrl, enable);
+			if (rc) {
+				DSI_ERR("Ulps controller state change(%d) failed\n",
+						enable);
+				return rc;
+			}
+		}
+	}
+
+	display->ulps_enabled = enable;
+	pr_err("[Disp]%s: =END=\n",__func__);
+	return 0;
+}
+#endif /* KCTP_CUST */
 /**
  * dsi_display_set_clamp() - set clamp state for DSI IO.
  * @dsi_display:         DSI display handle.
@@ -3310,7 +3396,18 @@ int dsi_pre_clkoff_cb(void *priv,
 		 */
 		if (!dsi_panel_initialized(display->panel)) {
 			if (display->panel->ulps_suspend_enabled)
+#ifdef KCTP_CUST
+			{
 				rc = dsi_display_set_ulps(display, true);
+			}else{
+				/* Suspend ULPS */
+				rc = dsi_display_force_set_ulps(display, true);
+			}
+#else
+			{
+				rc = dsi_display_set_ulps(display, true);
+			}
+#endif /* KCTP_CUST */
 		} else if (dsi_panel_ulps_feature_enabled(display->panel)) {
 			rc = dsi_display_set_ulps(display, true);
 		}

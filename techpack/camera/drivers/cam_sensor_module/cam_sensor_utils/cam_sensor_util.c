@@ -15,6 +15,9 @@
 #define VALIDATE_VOLTAGE(min, max, config_val) ((config_val) && \
 	(config_val >= min) && (config_val <= max))
 
+uint8_t multiCamIO = 0x00;
+uint8_t multiCamFlag = 0;
+
 static struct i2c_settings_list*
 	cam_sensor_get_i2c_ptr(struct i2c_settings_array *i2c_reg_settings,
 		uint32_t size)
@@ -1836,7 +1839,7 @@ static int cam_config_mclk_reg(struct cam_sensor_power_ctrl_t *ctrl,
 int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 		struct cam_hw_soc_info *soc_info)
 {
-	int rc = 0, index = 0, no_gpio = 0, ret = 0, num_vreg, j = 0, i = 0;
+	int rc = 0, index = 0, no_gpio = 0, ret = 0, num_vreg, j = 0, i = 0, alreadyHigh = -1;
 	int32_t vreg_idx = -1;
 	struct cam_sensor_power_setting *power_setting = NULL;
 	struct msm_camera_gpio_num_info *gpio_num_info = NULL;
@@ -1971,11 +1974,53 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 			break;
 		case SENSOR_RESET:
 		case SENSOR_STANDBY:
+			// if (no_gpio) {
+			// 	CAM_ERR(CAM_SENSOR, "request gpio failed");
+			// 	goto power_up_failed;
+			// }
+			if (!gpio_num_info) {
+				CAM_ERR(CAM_SENSOR, "Invalid gpio_num_info");
+				goto power_up_failed;
+			}
+			CAM_DBG(CAM_SENSOR, "gpio set val %d",
+				gpio_num_info->gpio_num
+				[power_setting->seq_type]);
+
+			rc = msm_cam_sensor_handle_reg_gpio(
+				power_setting->seq_type,
+				gpio_num_info,
+				(int) power_setting->config_val);
+			if (rc < 0) {
+				CAM_ERR(CAM_SENSOR,
+					"Error in handling VREG GPIO");
+				goto power_up_failed;
+			}
+			break;
 		case SENSOR_CUSTOM_GPIO1:
 		case SENSOR_CUSTOM_GPIO2:
 			if (no_gpio) {
-				CAM_ERR(CAM_SENSOR, "request gpio failed");
-				goto power_up_failed;
+				alreadyHigh = cam_res_mgr_gpio_get_value(
+				gpio_num_info->gpio_num
+				[power_setting->seq_type]);
+
+				CAM_DBG(CAM_SENSOR,
+					"alreadyHigh : %d", alreadyHigh);
+				if (alreadyHigh == 1) {
+					multiCamFlag = 1;
+
+					if (power_setting->seq_type == SENSOR_CUSTOM_GPIO1)
+						multiCamIO |= 0x01;
+					if (power_setting->seq_type == SENSOR_CUSTOM_GPIO2)
+						multiCamIO |= 0x02;
+
+					CAM_DBG(CAM_SENSOR,
+					"multiCamIO : %d multiCamFlag : %d", multiCamIO, multiCamFlag);
+
+					break;
+				}else {
+					CAM_ERR(CAM_SENSOR, "request gpio failed");
+					goto power_up_failed;
+				}
 			}
 			if (!gpio_num_info) {
 				CAM_ERR(CAM_SENSOR, "Invalid gpio_num_info");
@@ -2267,9 +2312,43 @@ int cam_sensor_util_power_down(struct cam_sensor_power_ctrl_t *ctrl,
 			break;
 		case SENSOR_RESET:
 		case SENSOR_STANDBY:
+			CAM_DBG(CAM_SENSOR,
+					"RESET&STANDBY seq_type : %d gpio_num_info->valid[pd->seq_type] : %d",
+					pd->seq_type, gpio_num_info->valid[pd->seq_type]);
+
+			if (!gpio_num_info->valid[pd->seq_type])
+				continue;
+
+			cam_res_mgr_gpio_set_value(
+				gpio_num_info->gpio_num
+				[pd->seq_type],
+				(int) pd->config_val);
+
+			break;
 		case SENSOR_CUSTOM_GPIO1:
 		case SENSOR_CUSTOM_GPIO2:
 
+			if (multiCamFlag == 1) {
+				if (pd->seq_type == SENSOR_CUSTOM_GPIO1)
+					multiCamIO &= 0xfe;
+				if (pd->seq_type == SENSOR_CUSTOM_GPIO2)
+					multiCamIO &= 0xfd;
+				CAM_DBG(CAM_SENSOR,
+						"multiCamIO : %d multiCamFlag : %d", multiCamIO, multiCamFlag);
+
+				if (multiCamIO == 0x01 || multiCamIO == 0x02) {
+					break;
+				} else if (multiCamIO == 0x00) {
+					multiCamFlag = 0;
+					CAM_DBG(CAM_SENSOR,
+						"multiCamIO : %d multiCamFlag : %d, multiCam out success!", multiCamIO, multiCamFlag);
+					break;
+				}
+			}
+
+			CAM_DBG(CAM_SENSOR,
+					"GPIO1&GPIO2 seq_type : %d gpio_num_info->valid[pd->seq_type] : %d",
+					pd->seq_type, gpio_num_info->valid[pd->seq_type]);
 			if (!gpio_num_info->valid[pd->seq_type])
 				continue;
 

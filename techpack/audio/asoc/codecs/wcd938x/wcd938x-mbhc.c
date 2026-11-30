@@ -1,3 +1,7 @@
+/*
+ * This software is contributed or developed by KYOCERA Corporation.
+ * (C) 2022 KYOCERA Corporation
+ */
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
@@ -21,7 +25,7 @@
 #include "wcd938x-registers.h"
 #include "internal.h"
 
-#define WCD938X_ZDET_SUPPORTED          true
+#define WCD938X_ZDET_SUPPORTED          false   /* AUD_18_0045 true => false */
 /* Z value defined in milliohm */
 #define WCD938X_ZDET_VAL_32             32000
 #define WCD938X_ZDET_VAL_400            400000

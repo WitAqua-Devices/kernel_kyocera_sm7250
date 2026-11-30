@@ -1,3 +1,7 @@
+/*
+ * This software is contributed or developed by KYOCERA Corporation.
+ * (C) 2020 KYOCERA Corporation
+ */
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
@@ -15,6 +19,10 @@
 #include "dsi_ctrl_hw.h"
 #include "dsi_parser.h"
 #include "sde_dbg.h"
+// KCTP_CUST
+#include "../kyocera/kdisp_com.h"
+
+
 
 /**
  * topology is currently defined by a set of following 3 values:
@@ -285,6 +293,16 @@ static int dsi_panel_gpio_request(struct dsi_panel *panel)
 		}
 	}
 
+#ifdef KCTP_CUST
+	if (gpio_is_valid(r_config->vmipi_gpio)) {
+		rc = gpio_request(r_config->vmipi_gpio, "vmipi_gpio");
+		if (rc) {
+			DSI_ERR("request for vmipi_gpio failed, rc=%d\n", rc);
+			goto error_release_vmipi;
+		}
+	}
+#endif /* KCTP_CUST */
+
 	if (gpio_is_valid(panel->panel_test_gpio)) {
 		rc = gpio_request(panel->panel_test_gpio, "panel_test_gpio");
 		if (rc) {
@@ -296,6 +314,11 @@ static int dsi_panel_gpio_request(struct dsi_panel *panel)
 	}
 
 	goto error;
+#ifdef KCTP_CUST
+error_release_vmipi:
+	if (gpio_is_valid(r_config->lcd_mode_sel_gpio))
+		gpio_free(r_config->lcd_mode_sel_gpio);
+#endif /* KCTP_CUST */
 error_release_mode_sel:
 	if (gpio_is_valid(panel->bl_config.en_gpio))
 		gpio_free(panel->bl_config.en_gpio);
@@ -325,6 +348,18 @@ static int dsi_panel_gpio_release(struct dsi_panel *panel)
 
 	if (gpio_is_valid(panel->reset_config.lcd_mode_sel_gpio))
 		gpio_free(panel->reset_config.lcd_mode_sel_gpio);
+
+#ifdef KCTP_CUST
+	if (gpio_is_valid(r_config->vmipi_gpio)){
+		
+		pr_err("[Disp]vmipi is free\n",__func__);
+		gpio_free(r_config->vmipi_gpio);
+	}
+
+	if (gpio_is_valid(r_config->voled_gpio)){
+		gpio_free(r_config->voled_gpio);
+	}
+#endif /* KCTP_CUST */
 
 	if (gpio_is_valid(panel->panel_test_gpio))
 		gpio_free(panel->panel_test_gpio);
@@ -385,9 +420,14 @@ static int dsi_panel_reset(struct dsi_panel *panel)
 			       r_config->sequence[i].level);
 
 
+#ifdef KCTP_CUST
+		if (r_config->sequence[i].sleep_ms)
+			udelay(r_config->sequence[i].sleep_ms * 1000);
+#else
 		if (r_config->sequence[i].sleep_ms)
 			usleep_range(r_config->sequence[i].sleep_ms * 1000,
 				(r_config->sequence[i].sleep_ms * 1000) + 100);
+#endif /* KCTP_CUST */
 	}
 
 	if (gpio_is_valid(panel->bl_config.en_gpio)) {
@@ -447,51 +487,20 @@ static int dsi_panel_set_pinctrl_state(struct dsi_panel *panel, bool enable)
 	return rc;
 }
 
+#ifdef KCTP_CUST
+#define BLANK   1
+#define UNBLANK 0
 
-static int dsi_panel_power_on(struct dsi_panel *panel)
+static int dsi_panel_power_off_force(struct dsi_panel *panel)
 {
 	int rc = 0;
 
-	rc = dsi_pwr_enable_regulator(&panel->power_info, true);
-	if (rc) {
-		DSI_ERR("[%s] failed to enable vregs, rc=%d\n",
-				panel->name, rc);
-		goto exit;
+	if (!kdisp_connect_get_panel_detect()) {
+		pr_err("[Disp] panel not found\n",__func__);
+		return 0;
 	}
 
-	rc = dsi_panel_set_pinctrl_state(panel, true);
-	if (rc) {
-		DSI_ERR("[%s] failed to set pinctrl, rc=%d\n", panel->name, rc);
-		goto error_disable_vregs;
-	}
-
-	rc = dsi_panel_reset(panel);
-	if (rc) {
-		DSI_ERR("[%s] failed to reset panel, rc=%d\n", panel->name, rc);
-		goto error_disable_gpio;
-	}
-
-	goto exit;
-
-error_disable_gpio:
-	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
-		gpio_set_value(panel->reset_config.disp_en_gpio, 0);
-
-	if (gpio_is_valid(panel->bl_config.en_gpio))
-		gpio_set_value(panel->bl_config.en_gpio, 0);
-
-	(void)dsi_panel_set_pinctrl_state(panel, false);
-
-error_disable_vregs:
-	(void)dsi_pwr_enable_regulator(&panel->power_info, false);
-
-exit:
-	return rc;
-}
-
-static int dsi_panel_power_off(struct dsi_panel *panel)
-{
-	int rc = 0;
+	pr_info("[Disp]%s\n",__func__);
 
 	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
 		gpio_set_value(panel->reset_config.disp_en_gpio, 0);
@@ -499,6 +508,19 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 	if (gpio_is_valid(panel->reset_config.reset_gpio) &&
 					!panel->reset_gpio_always_on)
 		gpio_set_value(panel->reset_config.reset_gpio, 0);
+
+#ifdef KCTP_CUST
+	if(kdisp_touch_get_platform_code()==MIZUKI04){
+		if (gpio_is_valid(panel->reset_config.tp_reset_gpio)) {
+			pr_err("[Disp]%s:TP reset = low\n",__func__);
+			rc = gpio_direction_output(panel->reset_config.tp_reset_gpio, 0);
+			if (rc) {
+				DSI_ERR("unable to set dir for touch reset gpio rc=%d\n", rc);
+			}
+		}
+		udelay(2000);
+	}
+#endif /* KCTP_CUST */
 
 	if (gpio_is_valid(panel->reset_config.lcd_mode_sel_gpio))
 		gpio_set_value(panel->reset_config.lcd_mode_sel_gpio, 0);
@@ -521,9 +543,273 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 		DSI_ERR("[%s] failed to enable vregs, rc=%d\n",
 				panel->name, rc);
 
+#ifdef KCTP_CUST
+	if(kdisp_touch_get_platform_code()!=MIZUKI04){
+		if (gpio_is_valid(panel->reset_config.tp_reset_gpio)) {
+			pr_err("[Disp]%s:TP reset = low\n",__func__);
+			rc = gpio_direction_output(panel->reset_config.tp_reset_gpio, 0);
+			if (rc) {
+				DSI_ERR("unable to set dir for touch reset gpio rc=%d\n", rc);
+			}
+		}
+	}
+#endif /* KCTP_CUST */
+
+	if (gpio_is_valid(panel->reset_config.vmipi_gpio)){
+		
+		pr_err("[Disp]vmipi = low\n",__func__);
+		gpio_set_value(panel->reset_config.vmipi_gpio, 0);
+	}
+
+	kdisp_touch_set_esd_status(PANEL_STATE_OK);
+
 	return rc;
 }
-static int dsi_panel_tx_cmd_set(struct dsi_panel *panel,
+#endif /* KCTP_CUST */
+
+static int dsi_panel_power_on(struct dsi_panel *panel)
+{
+	int rc = 0;
+
+#ifdef KCTP_CUST
+	if (!kdisp_connect_get_panel_detect()) {
+		pr_err("[Disp] panel not found\n",__func__);
+		return 0;
+	}
+
+	pr_info("[Disp]%s\n",__func__);
+
+	kdisp_touch_ctrl_power(KDISP_TOUCH_CTRL_PRE_PANEL_POWERON);
+
+	if (kdisp_touch_get_easywake_onoff(UNBLANK)) {
+		pr_err("[Disp] kdisp_touch_get_easywake ON\n",__func__);
+
+		if(kdisp_touch_get_platform_code()==MIZUKI04 
+			&& kdisp_touch_get_esd_status() == PANEL_STATE_OK){
+			pr_err("[Disp] skip power ON\n",__func__);
+
+			goto skip_power_on;
+		
+		}else{
+
+			pr_err("[Disp] DSI Power OFF\n",__func__);
+			rc = dsi_panel_power_off_force(panel);
+			if (rc) {
+				DSI_ERR("[%s] panel power_Off failed, rc=%d\n", panel->name, rc);
+			}
+
+		}
+
+	}
+
+	pr_err("[Disp] DSI Power ON\n",__func__);
+
+	if (gpio_is_valid(panel->reset_config.voled_gpio)) {
+		pr_err("[Disp]voled = high\n",__func__);
+		rc = gpio_direction_output(panel->reset_config.voled_gpio, 1);
+		udelay(5000);
+		if (rc) {
+			DSI_ERR("unable to set dir for disp voled gpio rc=%d\n", rc);
+			goto exit;
+		}
+	}
+
+	if (gpio_is_valid(panel->reset_config.vmipi_gpio)) {
+		pr_err("[Disp]vmipi = high\n",__func__);
+		rc = gpio_direction_output(panel->reset_config.vmipi_gpio, 1);
+		udelay(1000);
+		if (rc) {
+			DSI_ERR("unable to set dir for disp vmipi gpio rc=%d\n", rc);
+			goto exit;
+		}
+	}
+#endif /* KCTP_CUST */
+
+	rc = dsi_pwr_enable_regulator(&panel->power_info, true);
+	if (rc) {
+		DSI_ERR("[%s] failed to enable vregs, rc=%d\n",
+				panel->name, rc);
+		goto exit;
+	}
+
+#ifdef KCTP_CUST
+skip_power_on:
+	kdisp_touch_ctrl_power(KDISP_TOUCH_CTRL_PRE_PANEL_RESET);
+
+	if(kdisp_touch_get_platform_code()!=MIZUKI04){
+	  if (gpio_is_valid(panel->reset_config.tp_reset_gpio)) {
+		pr_err("[Disp]%s:TP reset L -> H\n",__func__);
+		rc = gpio_direction_output(panel->reset_config.tp_reset_gpio, 0);
+		udelay(5000);
+		if (rc) {
+			DSI_ERR("unable to set dir for touch reset gpio rc=%d\n", rc);
+			goto exit;
+		}
+		rc = gpio_direction_output(panel->reset_config.tp_reset_gpio, 1);
+		udelay(5000);
+		if (rc) {
+			DSI_ERR("unable to set dir for touch reset gpio rc=%d\n", rc);
+			goto exit;
+		}
+	  }
+
+	}
+#endif /* KCTP_CUST*/
+	rc = dsi_panel_set_pinctrl_state(panel, true);
+	if (rc) {
+		DSI_ERR("[%s] failed to set pinctrl, rc=%d\n", panel->name, rc);
+		goto error_disable_vregs;
+	}
+
+	rc = dsi_panel_reset(panel);
+	if (rc) {
+		DSI_ERR("[%s] failed to reset panel, rc=%d\n", panel->name, rc);
+		goto error_disable_gpio;
+	}
+
+#ifdef KCTP_CUST
+	if(kdisp_touch_get_platform_code()==MIZUKI04){
+		if (gpio_is_valid(panel->reset_config.tp_reset_gpio)) {
+			pr_err("[Disp]%s:TP reset low -> high\n",__func__);
+			rc = gpio_direction_output(panel->reset_config.tp_reset_gpio, 0);
+			udelay(5000);
+			if (rc) {
+				DSI_ERR("unable to set dir for touch reset gpio rc=%d\n", rc);
+				goto exit;
+			}
+			rc = gpio_direction_output(panel->reset_config.tp_reset_gpio, 1);
+			msleep(20);
+			if (rc) {
+				DSI_ERR("unable to set dir for touch reset gpio rc=%d\n", rc);
+				goto exit;
+			}
+		}
+	}
+#endif /* KCTP_CUST */
+
+	goto exit;
+
+error_disable_gpio:
+	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
+		gpio_set_value(panel->reset_config.disp_en_gpio, 0);
+
+	if (gpio_is_valid(panel->bl_config.en_gpio))
+		gpio_set_value(panel->bl_config.en_gpio, 0);
+
+	(void)dsi_panel_set_pinctrl_state(panel, false);
+
+error_disable_vregs:
+	(void)dsi_pwr_enable_regulator(&panel->power_info, false);
+
+#ifdef KCTP_CUST
+	if (gpio_is_valid(panel->reset_config.vmipi_gpio)){
+		
+		pr_err("[Disp]vmipi = low\n",__func__);
+		gpio_set_value(panel->reset_config.vmipi_gpio, 0);
+	}
+	
+	kdisp_touch_ctrl_power(KDISP_TOUCH_CTRL_POST_PANEL_POWERON);
+#endif /* KCTP_CUST */
+exit:
+	return rc;
+}
+
+static int dsi_panel_power_off(struct dsi_panel *panel)
+{
+	int rc = 0;
+
+#ifdef KCTP_CUST
+	if (!kdisp_connect_get_panel_detect()) {
+		pr_err("[Disp] panel not found\n",__func__);
+		return 0;
+	}
+
+	pr_info("[Disp]%s\n",__func__);
+
+	if (kdisp_touch_get_easywake_onoff(BLANK)) {
+		pr_err("[Disp] kdisp_touch_get_easywake ON\n",__func__);
+		goto skip_power_off;
+	}
+#endif /* KCTP_CUST */
+
+	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
+		gpio_set_value(panel->reset_config.disp_en_gpio, 0);
+
+	if (gpio_is_valid(panel->reset_config.reset_gpio) &&
+					!panel->reset_gpio_always_on)
+		gpio_set_value(panel->reset_config.reset_gpio, 0);
+
+#ifdef KCTP_CUST
+	if(kdisp_touch_get_platform_code()==MIZUKI04){
+		if (gpio_is_valid(panel->reset_config.tp_reset_gpio)) {
+			pr_err("[Disp]%s:TP reset = low\n",__func__);
+			rc = gpio_direction_output(panel->reset_config.tp_reset_gpio, 0);
+			if (rc) {
+				DSI_ERR("unable to set dir for touch reset gpio rc=%d\n", rc);
+			}
+		}
+		udelay(2000);
+	}
+#endif /* KCTP_CUST */
+
+	if (gpio_is_valid(panel->reset_config.lcd_mode_sel_gpio))
+		gpio_set_value(panel->reset_config.lcd_mode_sel_gpio, 0);
+
+	if (gpio_is_valid(panel->panel_test_gpio)) {
+		rc = gpio_direction_input(panel->panel_test_gpio);
+		if (rc)
+			DSI_WARN("set dir for panel test gpio failed rc=%d\n",
+				 rc);
+	}
+
+	rc = dsi_panel_set_pinctrl_state(panel, false);
+	if (rc) {
+		DSI_ERR("[%s] failed set pinctrl state, rc=%d\n", panel->name,
+		       rc);
+	}
+
+	rc = dsi_pwr_enable_regulator(&panel->power_info, false);
+	if (rc)
+		DSI_ERR("[%s] failed to enable vregs, rc=%d\n",
+				panel->name, rc);
+
+#ifdef KCTP_CUST
+	if(kdisp_touch_get_platform_code()!=MIZUKI04){
+
+	  if (gpio_is_valid(panel->reset_config.tp_reset_gpio)) {
+		pr_err("[Disp]%s:TP reset = low\n",__func__);
+		rc = gpio_direction_output(panel->reset_config.tp_reset_gpio, 0);
+		if (rc) {
+			DSI_ERR("unable to set dir for touch reset gpio rc=%d\n", rc);
+		}
+	  }
+	}
+
+	if (gpio_is_valid(panel->reset_config.vmipi_gpio)){
+		
+		pr_err("[Disp]vmipi = low\n",__func__);
+		gpio_set_value(panel->reset_config.vmipi_gpio, 0);
+	  if(kdisp_touch_get_platform_code()==MIZUKI04){
+		msleep(10);
+	  }else{
+		udelay(1000);
+	  }
+	}
+
+	if (gpio_is_valid(panel->reset_config.voled_gpio)){
+		pr_err("[Disp]voled = low\n",__func__);
+		gpio_set_value(panel->reset_config.voled_gpio, 0);
+		udelay(10000);
+	}
+	kdisp_touch_set_esd_status(PANEL_STATE_OK);
+
+skip_power_off:
+	kdisp_touch_ctrl_power(KDISP_TOUCH_CTRL_POST_PANEL_POWEROFF);
+#endif /* KCTP_CUST */
+	return rc;
+}
+
+int dsi_panel_tx_cmd_set(struct dsi_panel *panel,
 				enum dsi_cmd_set_type type)
 {
 	int rc = 0, i = 0;
@@ -566,9 +852,15 @@ static int dsi_panel_tx_cmd_set(struct dsi_panel *panel,
 			DSI_ERR("failed to set cmds(%d), rc=%d\n", type, rc);
 			goto error;
 		}
+
+#ifdef KCTP_CUST
+		if (cmds->post_wait_ms)
+			udelay(cmds->post_wait_ms*1000);
+#else
 		if (cmds->post_wait_ms)
 			usleep_range(cmds->post_wait_ms*1000,
 					((cmds->post_wait_ms*1000)+10));
+#endif /* KCTP_CUST */
 		cmds++;
 	}
 error:
@@ -1830,6 +2122,12 @@ const char *cmd_set_prop_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-post-mode-switch-on-command",
 	"qcom,mdss-dsi-qsync-on-commands",
 	"qcom,mdss-dsi-qsync-off-commands",
+//#ifdef KCTP_CUST
+	"kc,sre-mode-strong-command",
+	"kc,sre-mode-midium-command",
+	"kc,sre-mode-weak-command",
+	"kc,sre-mode-off-command",
+//#endif /* KCTP_CUST */
 };
 
 const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
@@ -1856,6 +2154,12 @@ const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-post-mode-switch-on-command-state",
 	"qcom,mdss-dsi-qsync-on-commands-state",
 	"qcom,mdss-dsi-qsync-off-commands-state",
+//#ifdef KCTP_CUST
+	"kc,sre-mode-strong-command-state",
+	"kc,sre-mode-midium-command-state",
+	"kc,sre-mode-weak-command-state",
+	"kc,sre-mode-off-command-state",
+//#endif /* KCTP_CUST */
 };
 
 static int dsi_panel_get_cmd_pkt_count(const char *data, u32 length, u32 *cnt)
@@ -2267,6 +2571,32 @@ static int dsi_panel_parse_gpios(struct dsi_panel *panel)
 				 panel->name, rc);
 		}
 	}
+
+#ifdef KCTP_CUST
+	panel->reset_config.vmipi_gpio = utils->get_named_gpio(utils->data,
+						"kc,vmipi-gpio",
+						0);
+	if (!gpio_is_valid(panel->reset_config.vmipi_gpio)) {
+		DSI_DEBUG("[%s] vmipi-gpio is not set, rc=%d\n",
+			 panel->name, rc);
+	}
+
+	panel->reset_config.voled_gpio = utils->get_named_gpio(utils->data,
+						"kc,voled-gpio",
+						0);
+	if (!gpio_is_valid(panel->reset_config.voled_gpio)) {
+		DSI_DEBUG("[%s] voled-gpio is not set, rc=%d\n",
+			 panel->name, rc);
+	}
+
+	panel->reset_config.tp_reset_gpio = utils->get_named_gpio(utils->data,
+						"kc,tp-reset-gpio",
+						0);
+	if (!gpio_is_valid(panel->reset_config.tp_reset_gpio)) {
+		DSI_DEBUG("[%s] tp-reset-gpio is not set, rc=%d\n",
+			 panel->name, rc);
+	}
+#endif /* KCTP_CUST */
 
 	panel->reset_config.lcd_mode_sel_gpio = utils->get_named_gpio(
 		utils->data, mode_set_gpio_name, 0);
@@ -3481,6 +3811,10 @@ struct dsi_panel *dsi_panel_get(struct device *parent,
 
 	mutex_init(&panel->panel_lock);
 
+#ifdef KCTP_CUST
+	kdisp_com_init(panel);
+#endif /* KCTP_CUST */
+
 	return panel;
 error:
 	kfree(panel);
@@ -4462,6 +4796,13 @@ int dsi_panel_enable(struct dsi_panel *panel)
 		return -EINVAL;
 	}
 
+#ifdef KCTP_CUST
+	if (!kdisp_connect_get_panel_detect()) {
+		pr_err("[Disp] panel not found\n",__func__);
+		return 0;
+	}
+#endif /* KCTP_CUST */
+
 	mutex_lock(&panel->panel_lock);
 
 	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_ON);
@@ -4470,6 +4811,14 @@ int dsi_panel_enable(struct dsi_panel *panel)
 		       panel->name, rc);
 	else
 		panel->panel_initialized = true;
+
+#ifdef KCTP_CUST
+	kdisp_touch_ctrl_power(KDISP_TOUCH_CTRL_POST_PANEL_ON);
+
+	kdisp_sre_update();
+	kdisp_com_set_panel_state(1);
+#endif /* KCTP_CUST */
+
 	mutex_unlock(&panel->panel_lock);
 	return rc;
 }
@@ -4507,6 +4856,10 @@ int dsi_panel_pre_disable(struct dsi_panel *panel)
 
 	mutex_lock(&panel->panel_lock);
 
+#ifdef KCTP_CUST
+	kdisp_touch_ctrl_power(KDISP_TOUCH_CTRL_PRE_DISP_OFF_CMD);
+#endif /* KCTP_CUST */
+
 	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_PRE_OFF);
 	if (rc) {
 		DSI_ERR("[%s] failed to send DSI_CMD_SET_PRE_OFF cmds, rc=%d\n",
@@ -4528,7 +4881,21 @@ int dsi_panel_disable(struct dsi_panel *panel)
 		return -EINVAL;
 	}
 
+#ifdef KCTP_CUST
+	if (!kdisp_connect_get_panel_detect()) {
+		pr_err("[Disp] panel not found\n",__func__);
+		return 0;
+	}
+#endif /* KCTP_CUST */
+
 	mutex_lock(&panel->panel_lock);
+
+#ifdef KCTP_CUST
+	kdisp_com_set_panel_state(0);
+	kdisp_sre_off();
+
+	kdisp_touch_ctrl_power(KDISP_TOUCH_CTRL_PRE_PANEL_POWEROFF);
+#endif /* KCTP_CUST */
 
 	/* Avoid sending panel off commands when ESD recovery is underway */
 	if (!atomic_read(&panel->esd_recovery_pending)) {

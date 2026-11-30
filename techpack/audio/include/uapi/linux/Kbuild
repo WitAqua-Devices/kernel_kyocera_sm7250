@@ -1,3 +1,7 @@
+#
+# This software is contributed or developed by KYOCERA Corporation.
+# (C) 2022 KYOCERA Corporation
+#
 # UAPI Header export list
 header-y += avtimer.h
 header-y += msm_audio.h
@@ -19,3 +23,4 @@ header-y += msm_audio_g711.h
 header-y += msm_audio_g711_dec.h
 header-y += mfd/
 header-y += wcd-spi-ac-params.h
+header-y += kaudio_api.h

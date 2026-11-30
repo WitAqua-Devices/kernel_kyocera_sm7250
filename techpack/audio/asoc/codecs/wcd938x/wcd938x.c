@@ -1,3 +1,7 @@
+/*
+ * This software is contributed or developed by KYOCERA Corporation.
+ * (C) 2022 KYOCERA Corporation
+ */
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
@@ -25,7 +29,11 @@
 #include "internal.h"
 #include "wcd938x-registers.h"
 #include "wcd938x.h"
-
+/* GB1003A Start AUD_18_0015 */
+#ifdef CONFIG_SENSORS_SOUND_VIB_PREVENTION
+#include <linux/sensor_prevention.h>
+#endif
+/* GB1003A End AUD_18_0015 */
 
 #define WCD938X_DRV_NAME "wcd938x_codec"
 #define NUM_SWRS_DT_PARAMS 5
@@ -84,6 +92,12 @@ static u8 tx_mode_bit[] = {
 	[ADC_MODE_ULP1] = 0x10,
 	[ADC_MODE_ULP2] = 0x20,
 };
+
+/* GB1003A Start AUD_18_0015 */
+#ifdef CONFIG_SENSORS_SOUND_VIB_PREVENTION
+static uint32_t spkr_sensor_prevention = 0;
+#endif
+/* GB1003A End AUD_18_0015 */
 
 static const DECLARE_TLV_DB_SCALE(line_gain, 0, 7, 1);
 static const DECLARE_TLV_DB_SCALE(analog_gain, 0, 25, 1);
@@ -2366,6 +2380,146 @@ static int wcd938x_ear_pa_gain_put(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
+#ifdef CONFIG_KYOCERA_MSND
+int tfa98xx_get_speaker_swap(struct snd_kcontrol *);
+void tfa98xx_set_speaker_swap(struct snd_kcontrol *, uint16_t);
+
+static int wcd938x_wcd_tfa_speaker_swap_get(struct snd_kcontrol *kcontrol,
+				struct snd_ctl_elem_value *ucontrol)
+{
+	int swap_mode=0;
+	struct snd_soc_component *component =
+				snd_soc_kcontrol_component(kcontrol);
+
+	swap_mode = tfa98xx_get_speaker_swap(kcontrol);
+
+	if (swap_mode == 0) {
+		ucontrol->value.integer.value[0] = 0;
+	} else if (swap_mode == 1) {
+		ucontrol->value.integer.value[0] = 1;
+	} else  {
+		dev_err(component->dev, "%s: ERROR: Unsupported Swap state = %d\n",
+	    		__func__, swap_mode);
+		return -EINVAL;
+	}
+
+	dev_dbg(component->dev, "%s: speaker lr swap enable state = %d\n", __func__, swap_mode);
+	return 0;
+}
+
+static int wcd938x_wcd_tfa_speaker_swap_put(struct snd_kcontrol *kcontrol,
+				struct snd_ctl_elem_value *ucontrol)
+{
+	struct snd_soc_component *component =
+				snd_soc_kcontrol_component(kcontrol);
+
+	dev_dbg(component->dev, "%s: ucontrol->value.integer.value[0] = %ld\n",
+		__func__, ucontrol->value.integer.value[0]);
+
+	switch (ucontrol->value.integer.value[0]) {
+	case 0:
+	case 1:
+		tfa98xx_set_speaker_swap(kcontrol, ucontrol->value.integer.value[0]);
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	return 0;
+}
+#endif
+
+#ifdef CONFIG_KYOCERA_MSND
+/* EB1065A Start AUD_18_029/AUD_18_035 */
+int tfa98xx_get_audio_control_vol(struct snd_kcontrol *);
+void tfa98xx_set_audio_control_vol(struct snd_kcontrol *, uint16_t);
+#define TFA_AUDIO_CONTROL_VOL_LIMIT 0xFF
+
+static int wcd938x_wcd_tfa_audio_control_rough_vol_get(struct snd_kcontrol *kcontrol,
+				struct snd_ctl_elem_value *ucontrol)
+{
+	int value_vol=0;
+	struct snd_soc_component *component =
+				snd_soc_kcontrol_component(kcontrol);
+
+	value_vol = (TFA_AUDIO_CONTROL_VOL_LIMIT - tfa98xx_get_audio_control_vol(kcontrol))/2;
+
+	if ((0 > value_vol) || (value_vol > TFA_AUDIO_CONTROL_VOL_LIMIT/2)) {
+		dev_err(component->dev, "%s: ERROR: Unsupported value = %d\n",
+				__func__, value_vol);
+		return -EINVAL;
+	}
+
+	ucontrol->value.integer.value[0] = value_vol;
+	return 0;
+}
+
+static int wcd938x_wcd_tfa_audio_control_rough_vol_put(struct snd_kcontrol *kcontrol,
+				struct snd_ctl_elem_value *ucontrol)
+{
+	struct snd_soc_component *component =
+				snd_soc_kcontrol_component(kcontrol);
+	u16 write_val;
+
+	dev_dbg(component->dev, "%s: ucontrol->value.integer.value[0] = %ld\n",
+		__func__, ucontrol->value.integer.value[0]);
+
+	if ((0 > ucontrol->value.integer.value[0]) || (TFA_AUDIO_CONTROL_VOL_LIMIT/2 < ucontrol->value.integer.value[0])){
+		dev_err(component->dev, "%s: ERROR: invalid input val\n", __func__);
+		return -EINVAL;
+	}
+
+	if (0 == ucontrol->value.integer.value[0])
+		write_val = TFA_AUDIO_CONTROL_VOL_LIMIT;
+	else
+		write_val = (TFA_AUDIO_CONTROL_VOL_LIMIT/2 - ucontrol->value.integer.value[0])*2;
+
+	tfa98xx_set_audio_control_vol(kcontrol, write_val);
+	return 0;
+}
+
+static int wcd938x_wcd_tfa_audio_control_real_vol_get(struct snd_kcontrol *kcontrol,
+				struct snd_ctl_elem_value *ucontrol)
+{
+	int value_vol=0;
+	struct snd_soc_component *component =
+				snd_soc_kcontrol_component(kcontrol);
+
+	value_vol = (TFA_AUDIO_CONTROL_VOL_LIMIT - tfa98xx_get_audio_control_vol(kcontrol));
+
+	if ((0 > value_vol) || (value_vol > TFA_AUDIO_CONTROL_VOL_LIMIT)) {
+		dev_err(component->dev, "%s: ERROR: Unsupported value = %d\n",
+				__func__, value_vol);
+		return -EINVAL;
+	}
+
+	ucontrol->value.integer.value[0] = value_vol;
+	return 0;
+}
+
+static int wcd938x_wcd_tfa_audio_control_real_vol_put(struct snd_kcontrol *kcontrol,
+				struct snd_ctl_elem_value *ucontrol)
+{
+	struct snd_soc_component *component =
+				snd_soc_kcontrol_component(kcontrol);
+	u16 write_val;
+
+	dev_dbg(component->dev, "%s: ucontrol->value.integer.value[0] = %ld\n",
+		__func__, ucontrol->value.integer.value[0]);
+
+	if ((0 > ucontrol->value.integer.value[0]) || (TFA_AUDIO_CONTROL_VOL_LIMIT < ucontrol->value.integer.value[0])){
+		dev_err(component->dev, "%s: ERROR: invalid input val\n", __func__);
+		return -EINVAL;
+	}
+
+	write_val = TFA_AUDIO_CONTROL_VOL_LIMIT - ucontrol->value.integer.value[0];
+
+	tfa98xx_set_audio_control_vol(kcontrol, write_val);
+	return 0;
+}
+/* EB1065A End   AUD_18_029/AUD_18_035 */
+#endif
+
 static int wcd938x_get_compander(struct snd_kcontrol *kcontrol,
 				 struct snd_ctl_elem_value *ucontrol)
 {
@@ -2551,6 +2705,13 @@ static const struct soc_enum rx_hph_mode_mux_enum_wcd9380 =
 static SOC_ENUM_SINGLE_EXT_DECL(wcd938x_ear_pa_gain_enum,
 				wcd938x_ear_pa_gain_text);
 
+#ifdef CONFIG_KYOCERA_MSND
+static const char * const wcd938x_wcd_tfa_speaker_swap_ctrl_text[] = {"DISABLE", "ENABLE"};
+static const struct soc_enum wcd938x_wcd_tfa_speaker_swap_enum[] = {
+	SOC_ENUM_SINGLE_EXT(2, wcd938x_wcd_tfa_speaker_swap_ctrl_text),
+};
+#endif
+
 static const char * const rx_hph_mode_mux_text[] = {
 	"CLS_H_INVALID", "CLS_H_HIFI", "CLS_H_LP", "CLS_AB", "CLS_H_LOHIFI",
 	"CLS_H_ULP", "CLS_AB_HIFI", "CLS_AB_LP", "CLS_AB_LOHIFI",
@@ -2566,6 +2727,21 @@ static const struct snd_kcontrol_new wcd9380_snd_controls[] = {
 
 	SOC_ENUM_EXT("RX HPH Mode", rx_hph_mode_mux_enum_wcd9380,
 		wcd938x_rx_hph_mode_get, wcd938x_rx_hph_mode_put),
+
+#ifdef CONFIG_KYOCERA_MSND
+    SOC_ENUM_EXT("TFA SPEAKER Swap", wcd938x_wcd_tfa_speaker_swap_enum[0],
+		wcd938x_wcd_tfa_speaker_swap_get, wcd938x_wcd_tfa_speaker_swap_put),
+#endif
+
+#ifdef CONFIG_KYOCERA_MSND
+/* EB1065A Start AUD_18_029/AUD_18_035 */
+	SOC_SINGLE_EXT("TFA AUDIO_CONTROL ROUGH_VOL", 0, 0, 127, 0,
+			wcd938x_wcd_tfa_audio_control_rough_vol_get, wcd938x_wcd_tfa_audio_control_rough_vol_put),
+
+	SOC_SINGLE_EXT("TFA AUDIO_CONTROL REAL_VOL", 0, 0, 256, 0,
+			wcd938x_wcd_tfa_audio_control_real_vol_get, wcd938x_wcd_tfa_audio_control_real_vol_put),
+/* EB1065A End AUD_18_029/AUD_18_035 */
+#endif
 
 	SOC_ENUM_EXT("TX0 MODE", tx_mode_mux_enum_wcd9380,
 			wcd938x_tx_mode_get, wcd938x_tx_mode_put),
@@ -2591,6 +2767,119 @@ static const struct snd_kcontrol_new wcd9385_snd_controls[] = {
 			wcd938x_tx_mode_get, wcd938x_tx_mode_put),
 };
 
+/* GB1003A Start AUD_18_0008 */
+//#ifdef CONFIG_KYOCERA_MSND
+//static int wcd938x_hp_gain_get(struct snd_kcontrol *kcontrol,
+//				    struct snd_ctl_elem_value *ucontrol)
+//{
+//	u8 hp_gain;
+//	struct snd_soc_component *component = snd_soc_kcontrol_component(kcontrol);
+//
+//	hp_gain = (u8)snd_soc_component_read32(component, WCD938X_ANA_TX_CH2);
+//
+//	hp_gain = (hp_gain >> 1) & 0x3;
+//
+//	if (hp_gain == 0x00) {
+//		ucontrol->value.integer.value[0] = 3;
+//	} else if (hp_gain == 0x01) {
+//		ucontrol->value.integer.value[0] = 2;
+//	} else if (hp_gain == 0x02) {
+//		ucontrol->value.integer.value[0] = 1;
+//	} else if (hp_gain == 0x03) {
+//		ucontrol->value.integer.value[0] = 0;
+//	} else  {
+//		dev_err(component->dev, "%s: ERROR: Unsupported HP Gain = 0x%x\n",
+//			__func__, hp_gain);
+//		return -EINVAL;
+//	}
+//
+//	dev_dbg(component->dev, "%s: hp_gain = 0x%x\n", __func__, hp_gain);
+//	return 0;
+//}
+//
+//static int wcd938x_hp_gain_put(struct snd_kcontrol *kcontrol,
+//				    struct snd_ctl_elem_value *ucontrol)
+//{
+//	u8 hp_gain;
+//	struct snd_soc_component *component = snd_soc_kcontrol_component(kcontrol);
+//
+//	dev_dbg(component->dev, "%s: ucontrol->value.integer.value[0] = %ld\n",
+//		__func__, ucontrol->value.integer.value[0]);
+//
+//	switch (ucontrol->value.integer.value[0]) {
+//	case 0:
+//		hp_gain = 0x06;
+//		break;
+//	case 1:
+//		hp_gain = 0x04;
+//		break;
+//	case 2:
+//		hp_gain = 0x02;
+//		break;
+//	case 3:
+//		hp_gain = 0x00;
+//		break;
+//	default:
+//		return -EINVAL;
+//	}
+//
+//	snd_soc_component_update_bits(component, WCD938X_ANA_TX_CH2,
+//			    0x06, hp_gain);
+//	return 0;
+//}
+//#endif
+//
+//#ifdef CONFIG_KYOCERA_MSND
+//static const char * const msm_anlg_cdc_hp_gain_text[] = {
+//		"G_M4P5_DB", "G_M3P_DB", "G_M1P5_DB", "G_0_DB"};
+//static const struct soc_enum wcd938x_hp_gain_enum[] = {
+//		SOC_ENUM_SINGLE_EXT(4, msm_anlg_cdc_hp_gain_text),
+//};
+//#endif
+/* GB1003A End AUD_18_0008 */
+
+/* GB1003A Start AUD_18_0015 */
+#ifdef CONFIG_SENSORS_SOUND_VIB_PREVENTION
+static int msm_anlg_cdc_spkr_sensor_prevention_get(struct snd_kcontrol *kcontrol,
+					struct snd_ctl_elem_value *ucontrol)
+{
+	ucontrol->value.integer.value[0] = spkr_sensor_prevention;
+	return 0;
+}
+
+static int msm_anlg_cdc_spkr_sensor_prevention_set(struct snd_kcontrol *kcontrol,
+					struct snd_ctl_elem_value *ucontrol)
+{
+	struct snd_soc_component *component = snd_soc_kcontrol_component(kcontrol);
+
+	dev_dbg(component->dev, "%s: ucontrol->value.integer.value[0] = %ld\n",
+			__func__, ucontrol->value.integer.value[0]);
+
+	switch (ucontrol->value.integer.value[0]) {
+	case 0:
+		spkr_sensor_prevention = SOUND_PREVENTION_OFF;
+		break;
+	case 1:
+		spkr_sensor_prevention = SOUND_PREVENTION_ON;
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	sensor_ext_sound_vib_prevention_switch(spkr_sensor_prevention);
+
+	dev_dbg(component->dev, "%s: spkr_sensor_prevention = %d\n", __func__, spkr_sensor_prevention);
+	return 0;
+}
+
+static const char * const msm_anlg_cdc_spkr_sensor_prevention_text[] = {
+		"DISABLE", "ENABLE"};
+static const struct soc_enum msm_anlg_cdc_spkr_sensor_prevention_enum[] = {
+		SOC_ENUM_SINGLE_EXT(2, msm_anlg_cdc_spkr_sensor_prevention_text),
+};
+#endif
+/* GB1003A End AUD_18_0015 */
+
 static const struct snd_kcontrol_new wcd938x_snd_controls[] = {
 	SOC_SINGLE_EXT("HPHL_COMP Switch", SND_SOC_NOPM, 0, 1, 0,
 		wcd938x_get_compander, wcd938x_set_compander),
@@ -2598,6 +2887,20 @@ static const struct snd_kcontrol_new wcd938x_snd_controls[] = {
 		wcd938x_get_compander, wcd938x_set_compander),
 	SOC_SINGLE_EXT("LDOH Enable", SND_SOC_NOPM, 0, 1, 0,
 		wcd938x_ldoh_get, wcd938x_ldoh_put),
+
+/* GB1003A Start AUD_18_0008 */
+//#ifdef CONFIG_KYOCERA_MSND
+//	SOC_ENUM_EXT("HP Gain", wcd938x_hp_gain_enum[0],
+//		wcd938x_hp_gain_get, wcd938x_hp_gain_put),
+//#endif
+/* GB1003A End AUD_18_0008 */
+
+/* GB1003A Start AUD_18_0015 */
+#ifdef CONFIG_SENSORS_SOUND_VIB_PREVENTION
+	SOC_ENUM_EXT("Spkr Sensor Prevention", msm_anlg_cdc_spkr_sensor_prevention_enum[0],
+		msm_anlg_cdc_spkr_sensor_prevention_get, msm_anlg_cdc_spkr_sensor_prevention_set),
+#endif
+/* GB1003A End AUD_18_0015 */
 
 	SOC_SINGLE_EXT("ADC2_BCS Disable", SND_SOC_NOPM, 0, 1, 0,
 		wcd938x_bcs_get, wcd938x_bcs_put),

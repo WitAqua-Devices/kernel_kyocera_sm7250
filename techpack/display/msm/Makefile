@@ -114,6 +114,11 @@ msm_drm-$(CONFIG_DRM_MSM) += \
 	msm_smmu.o \
 	msm_prop.o \
 	msm_notifier.o\
+    kyocera/kdisp_com.o \
+    kyocera/kdisp_drv.o \
+    kyocera/kdisp_connect_target.o \
+    kyocera/kdisp_sre.o \
+    kyocera/kdisp_touch_ctrl.o \
 
 obj-$(CONFIG_DRM_MSM)	+= msm_drm.o
 

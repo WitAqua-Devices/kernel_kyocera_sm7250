@@ -1,3 +1,6 @@
+# This software is contributed or developed by KYOCERA Corporation.
+# (C) 2022 KYOCERA Corporation
+#
 AUDIO_ROOT=$(PWD)
 UAPI_OUT=$(PWD)
 HEADER_INSTALL_DIR=$(KERNEL_SRC)/scripts
@@ -69,6 +72,7 @@ ifeq ($(TARGET_SUPPORT), $(filter $(TARGET_SUPPORT), qrb5165 sxr2130))
 KBUILD_OPTIONS += CONFIG_SND_SOC_KONA=m
 endif
 endif
+obj-m += kaudio/
 
 all:
 	$(shell rm -fr $(shell pwd)/soc/core.h)

@@ -1,3 +1,7 @@
+/*
+ * This software is contributed or developed by KYOCERA Corporation.
+ * (C) 2020 KYOCERA Corporation
+ */
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
@@ -148,6 +152,11 @@ struct dsi_panel_reset_config {
 	int disp_en_gpio;
 	int lcd_mode_sel_gpio;
 	u32 mode_sel_state;
+//#ifdef KCTP_CUST
+	int vmipi_gpio;
+	int voled_gpio;
+	int tp_reset_gpio;
+//#endif /* KCTP_CUST */
 };
 
 enum esd_check_status_mode {

@@ -1,3 +1,7 @@
+/*
+ * This software is contributed or developed by KYOCERA Corporation.
+ * (C) 2022 KYOCERA Corporation
+*/
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (c) 2014-2020, The Linux Foundation. All rights reserved.
  */
@@ -146,6 +150,15 @@ do {                                                    \
 #define WCD_MBHC_BTN_PRESS_COMPL_TIMEOUT_MS  50
 #define ANC_DETECT_RETRY_CNT 7
 #define WCD_MBHC_SPL_HS_CNT  1
+
+/* GB1003A Start AUD_18_0005 */
+#ifdef CONFIG_KYOCERA_MSND
+#define PTT_SW_LEVEL_PUSH 0
+#define PTT_SW_POLLING_ONE_TIME 25
+#define PTT_SW_POLLING_PUSH_CNT 5
+#define PTT_SW_POLLING_RELEASE_CNT 2
+#endif
+/* GB1003A End AUD_18_0005 */
 
 enum wcd_mbhc_detect_logic {
 	WCD_DETECTION_LEGACY,
@@ -420,6 +433,24 @@ struct wcd_mbhc_config {
 	bool read_fw_bin;
 	void *calibration;
 	bool detect_extn_cable;
+/* GB1003A Start AUD_18_0005 */
+#ifdef CONFIG_KYOCERA_MSND
+	unsigned int gpio_irq_ptt;
+	int gpio_level_push_ptt;
+	int ptt_irq_state;
+	int ptt_poll_state;
+	int ptt_poll_cnt;
+	bool ptt_req_flag;
+#endif
+/* GB1003A End AUD_18_0005 */
+/* GB1003A Start AUD_18_0008 */
+#ifdef CONFIG_KYOCERA_MSND
+	u32 hs_detect_plug_time;
+	bool enable_hs_detect_under_water;
+	bool usb_hs_type;
+	bool hs_mic_bias_always_on;
+#endif
+/* GB1003A End AUD_18_0008 */
 	bool mono_stero_detection;
 	bool (*swap_gnd_mic)(struct snd_soc_component *component, bool active);
 	bool hs_ext_micbias;
@@ -575,6 +606,12 @@ struct wcd_mbhc {
 	const struct firmware *mbhc_fw;
 	struct firmware_cal *mbhc_cal;
 
+/* GB1003A Start AUD_18_0005 */
+#ifdef CONFIG_KYOCERA_MSND
+	struct delayed_work mbhc_ptt_sw_dwork;
+#endif
+/* GB1003A End AUD_18_0005 */
+
 	/* track PA/DAC state to sync with userspace */
 	unsigned long hph_pa_dac_state;
 	unsigned long hph_anc_state;
@@ -631,5 +668,10 @@ int wcd_cancel_btn_work(struct wcd_mbhc *mbhc);
 int wcd_mbhc_get_button_mask(struct wcd_mbhc *mbhc);
 void wcd_mbhc_report_plug(struct wcd_mbhc *mbhc, int insertion,
 			enum snd_jack_types jack_type);
+int wcd_mbhc_get_jack_status(void);
+/* GB1003A Start AUD_18_0004 */
+void wcd_mbhc_set_dsp_loopback_start(void);
+void wcd_mbhc_set_dsp_loopback_stop(void);
+/* GB1003A End AUD_18_0004 */
 
 #endif /* __WCD_MBHC_V2_H__ */

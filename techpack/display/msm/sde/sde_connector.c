@@ -33,6 +33,9 @@ static u32 dither_matrix[DITHER_MATRIX_SZ] = {
 	15, 7, 13, 5, 3, 11, 1, 9, 12, 4, 14, 6, 0, 8, 2, 10
 };
 
+static u8 cur_brightness = 0;
+static u8 cur_usr_brightness_req = 0;
+
 static const struct drm_prop_enum_list e_topology_name[] = {
 	{SDE_RM_TOPOLOGY_NONE,	"sde_none"},
 	{SDE_RM_TOPOLOGY_SINGLEPIPE,	"sde_singlepipe"},
@@ -880,6 +883,10 @@ void sde_connector_helper_bridge_disable(struct drm_connector *connector)
 	if (c_conn->bl_device) {
 		c_conn->bl_device->props.power = FB_BLANK_POWERDOWN;
 		c_conn->bl_device->props.state |= BL_CORE_FBBLANK;
+		cur_brightness = c_conn->bl_device->props.brightness;
+		c_conn->bl_device->props.brightness = 0;
+		cur_usr_brightness_req = c_conn->bl_device->usr_brightness_req;
+		c_conn->bl_device->usr_brightness_req = 0;
 		backlight_update_status(c_conn->bl_device);
 	}
 
@@ -912,6 +919,10 @@ void sde_connector_helper_bridge_enable(struct drm_connector *connector)
 	if (c_conn->bl_device) {
 		c_conn->bl_device->props.power = FB_BLANK_UNBLANK;
 		c_conn->bl_device->props.state &= ~BL_CORE_FBBLANK;
+		if (!c_conn->bl_device->props.brightness) {
+			c_conn->bl_device->props.brightness = cur_brightness;
+			c_conn->bl_device->usr_brightness_req = cur_usr_brightness_req;
+		}
 		backlight_update_status(c_conn->bl_device);
 	}
 	c_conn->panel_dead = false;
