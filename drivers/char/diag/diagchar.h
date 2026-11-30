@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (c) 2008-2020, The Linux Foundation. All rights reserved.
  */
+/*
+ * This software is contributed or developed by KYOCERA Corporation.
+ * (C) 2019 KYOCERA Corporation
+ * (C) 2020 KYOCERA Corporation
+ */
 
 #ifndef DIAGCHAR_H
 #define DIAGCHAR_H
@@ -17,7 +22,7 @@
 #include <linux/atomic.h>
 #include "diagfwd_bridge.h"
 
-#define THRESHOLD_CLIENT_LIMIT	50
+#define THRESHOLD_CLIENT_LIMIT	70
 
 /* Size of the USB buffers used for read and write*/
 #define USB_MAX_OUT_BUF 4096

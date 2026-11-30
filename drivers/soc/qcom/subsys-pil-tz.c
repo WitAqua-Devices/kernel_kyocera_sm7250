@@ -2,6 +2,10 @@
 /*
  * Copyright (c) 2014-2021, The Linux Foundation. All rights reserved.
  */
+/*
+ * This software is contributed or developed by KYOCERA Corporation.
+ * (C) 2020 KYOCERA Corporation
+ */
 
 #include <linux/kernel.h>
 #include <linux/err.h>
@@ -26,6 +30,10 @@
 #include <linux/soc/qcom/smem_state.h>
 
 #include "peripheral-loader.h"
+
+#ifdef CONFIG_ANDROID_KCJLOG
+#include <linux/kcjlog.h>
+#endif
 
 #define XO_FREQ			19200000
 #define PROXY_TIMEOUT_MS	10000
@@ -168,6 +176,7 @@ static struct msm_bus_scale_pdata scm_pas_bus_pdata = {
 static uint32_t scm_perf_client;
 static int scm_pas_bw_count;
 static DEFINE_MUTEX(scm_pas_bw_mutex);
+extern int is_secure_boot_err;
 
 static int scm_pas_enable_bw(void)
 {
@@ -644,6 +653,8 @@ static int pil_init_image_trusted(struct pil_desc *pil,
 	ret = scm_call2(SCM_SIP_FNID(SCM_SVC_PIL, PAS_INIT_IMAGE_CMD),
 			&desc);
 	scm_ret = desc.ret[0];
+	if (scm_ret != 0 || ret != 0)
+		is_secure_boot_err = 1;
 
 	pil->unmap_fw_mem(mdata_buf, size, map_data);
 	scm_pas_disable_bw();
@@ -704,6 +715,8 @@ static int pil_auth_and_reset(struct pil_desc *pil)
 	rc = scm_call2(SCM_SIP_FNID(SCM_SVC_PIL,
 		       PAS_AUTH_AND_RESET_CMD), &desc);
 	scm_ret = desc.ret[0];
+	if (scm_ret != 0 || rc != 0)
+		is_secure_boot_err = 1;
 
 	scm_pas_disable_bw();
 	if (rc)
@@ -902,6 +915,18 @@ static irqreturn_t subsys_err_fatal_intr_handler (int irq, void *dev_id)
 							d->subsys_desc.name);
 		return IRQ_HANDLED;
 	}
+
+#ifdef CONFIG_ANDROID_KCJLOG
+	if (strcmp(d->subsys_desc.name, "modem") == 0){
+		set_smem_kcjlog(SYSTEM_MODEM, KIND_FATAL);
+	}else if (strcmp(d->subsys_desc.name, "adsp") == 0) {
+		set_smem_kcjlog(SYSTEM_ADSP, KIND_FATAL);
+	}else if (strcmp(d->subsys_desc.name, "wcnss") == 0) {
+		set_smem_kcjlog(SYSTEM_PRONTO, KIND_FATAL);
+	}else{
+		set_smem_kcjlog(SYSTEM_UNKNOWN, KIND_FATAL);
+	}
+#endif
 	subsys_set_crash_status(d->subsys, CRASH_STATUS_ERR_FATAL);
 	log_failure_reason(d);
 	subsystem_restart_dev(d->subsys);
@@ -920,6 +945,18 @@ static irqreturn_t subsys_wdog_bite_irq_handler(int irq, void *dev_id)
 	if (d->subsys_desc.system_debug)
 		panic("%s: System ramdump requested. Triggering device restart!\n",
 							__func__);
+
+#ifdef CONFIG_ANDROID_KCJLOG
+	if (strcmp(d->subsys_desc.name, "modem") == 0){
+		set_smem_kcjlog(SYSTEM_MODEM, KIND_WDOG_HW);
+	}else if (strcmp(d->subsys_desc.name, "adsp") == 0) {
+		set_smem_kcjlog(SYSTEM_ADSP, KIND_WDOG_HW);
+	}else if (strcmp(d->subsys_desc.name, "wcnss") == 0) {
+		set_smem_kcjlog(SYSTEM_PRONTO, KIND_WDOG_HW);
+	}else{
+		set_smem_kcjlog(SYSTEM_UNKNOWN, KIND_WDOG_HW);
+	}
+#endif
 	subsys_set_crash_status(d->subsys, CRASH_STATUS_WDOG_BITE);
 	log_failure_reason(d);
 	subsystem_restart_dev(d->subsys);

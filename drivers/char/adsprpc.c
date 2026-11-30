@@ -40,6 +40,7 @@
 #include <linux/pm_qos.h>
 #include <linux/stat.h>
 #include <linux/cpumask.h>
+#include <linux/kcjlog.h>
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/fastrpc.h>
@@ -4881,6 +4882,7 @@ static int fastrpc_restart_notifier_cb(struct notifier_block *nb,
 		pr_info("adsprpc: %s: %s subsystem is up\n",
 			__func__, gcinfo[cid].subsys);
 		ctx->subsystemstate = SUBSYSTEM_UP;
+		subsys_stat_notify(gcinfo[cid].subsys);
 	}
 	return NOTIFY_DONE;
 }

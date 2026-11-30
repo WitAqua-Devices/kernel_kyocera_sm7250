@@ -2,6 +2,11 @@
 /*
  * Copyright (c) 2013-2020, The Linux Foundation. All rights reserved.
  */
+/*
+ * This software is contributed or developed by KYOCERA Corporation.
+ * (C) 2020 KYOCERA Corporation
+ * (C) 2021 KYOCERA Corporation
+ */
 
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -71,6 +76,7 @@ enum core_ldo_levels {
 #define USB3_MODE		BIT(0) /* enables USB3 mode */
 #define DP_MODE			BIT(1) /* enables DP mode */
 #define USB3_DP_COMBO_MODE	(USB3_MODE | DP_MODE) /*enables combo mode */
+
 
 enum qmp_phy_rev_reg {
 	USB3_PHY_PCS_STATUS,
@@ -344,6 +350,8 @@ static int configure_phy_regs(struct usb_phy *uphy,
 		writel_relaxed(reg->val, phy->base + reg->offset);
 		if (reg->delay)
 			usleep_range(reg->delay, reg->delay + 10);
+
+		pr_debug("(ssusb) read 0x%02x = 0x%02x\n", reg->offset, readb_relaxed(phy->base + reg->offset));
 		reg++;
 	}
 	return 0;

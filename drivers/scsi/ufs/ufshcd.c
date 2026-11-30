@@ -44,6 +44,7 @@
 #include <linux/bitfield.h>
 #include <linux/blkdev.h>
 #include <linux/suspend.h>
+#include <linux/device.h>
 #include "ufshcd.h"
 #include "ufs_quirks.h"
 #include "unipro.h"
@@ -712,6 +713,23 @@ static void __ufshcd_cmd_log(struct ufs_hba *hba, char *str, char *cmd_type,
 			(hba->cmd_log.pos + 1) % UFSHCD_MAX_CMD_LOGGING;
 
 	ufshcd_add_command_trace(hba, entry);
+
+	if( console_log_flag_getter(CONSOLE_LOG_FLAG_UFS) ){
+		pr_notice("LOGFLG[0x%02X] %s: %s: seq_no=%u lun=0x%x cmd_id=0x%02x lba=0x%llx txfer_len=%d tag=%u, doorbell=0x%x outstanding=0x%x idn=%d time=%lld us\n",
+			console_log_flag_getter(0xFF),	/* echo FLAG value */
+			entry->cmd_type,
+			entry->str,
+			entry->seq_num,
+			entry->lun,
+			entry->cmd_id,
+			(unsigned long long)entry->lba,
+			entry->transfer_len,
+			entry->tag,
+			entry->doorbell,
+			entry->outstanding_reqs,
+			entry->idn,
+			ktime_to_us(entry->tstamp));
+	}
 }
 
 static void ufshcd_cmd_log(struct ufs_hba *hba, char *str, char *cmd_type,
@@ -10515,6 +10533,14 @@ static int ufshcd_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
 	hba->pm_op_in_progress = 1;
 	old_link_state = hba->uic_link_state;
 	old_pwr_mode = hba->curr_dev_pwr_mode;
+
+    /*
+     * If scsi host is in recovery mode, force the link to STATE_OFF, so
+     * that we do a full reset and restore instead of sending the SSU cmd,
+     * as SSU cmd can be blocked by SCSI layer, see scsi_host_queue_ready().
+     */
+    if (unlikely(scsi_host_in_recovery(hba->host)))
+        ufshcd_set_link_off(hba);
 
 	ufshcd_hba_vreg_set_hpm(hba);
 

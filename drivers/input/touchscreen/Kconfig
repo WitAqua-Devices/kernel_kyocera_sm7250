@@ -1356,4 +1356,7 @@ source "drivers/input/touchscreen/focaltech_touch/Kconfig"
 
 source "drivers/input/touchscreen/nt36xxx/Kconfig"
 
+#KCTP_CUST
+source "drivers/input/touchscreen/kyocera/Kconfig"
+
 endif

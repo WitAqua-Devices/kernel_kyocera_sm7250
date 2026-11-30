@@ -19,3 +19,9 @@ obj-$(CONFIG_NFC_S3FWRN5)	+= s3fwrn5/
 obj-$(CONFIG_NFC_ST95HF)	+= st95hf/
 obj-$(CONFIG_NXP_NFC_I2C)	+= sn-nci/
 obj-$(CONFIG_NFC_NQ)            += nq-nci.o
+obj-$(CONFIG_NFC_PN553_DEVICES)     += pn553_i2c.o
+pn553_i2c-objs                  := cold_reset.o pn553.o
+CFLAGS_pn553.o := -DDEBUG
+CFLAGS_cold_reset.o := -DDEBUG
+
+obj-$(CONFIG_NFC_PI4IO_DEVICES) += pi4io/

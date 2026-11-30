@@ -1,3 +1,8 @@
+#
+# This software is contributed or developed by KYOCERA Corporation.
+# (C) 2022 KYOCERA Corporation
+#
+
 menu "Android"
 
 if ANDROID
@@ -14,6 +19,10 @@ config ASHMEM
 	  It is, in theory, a good memory allocator for low-memory devices,
 	  because it can discard shared memory units when under memory pressure.
 
+config ANDROID_TIMED_OUTPUT
+	bool "Timed output class driver"
+	default n
+
 config ANDROID_VSOC
 	tristate "Android Virtual SoC support"
 	default n
@@ -24,6 +33,12 @@ config ANDROID_VSOC
 	  a QEmu ivshmem device. If built as a module, it will be called vsoc.
 
 source "drivers/staging/android/ion/Kconfig"
+
+
+config ANDROID_KCJLOG
+	bool "Android kcj log"
+	default n
+	select MSM_UNINIT_RAM
 
 endif # if ANDROID
 

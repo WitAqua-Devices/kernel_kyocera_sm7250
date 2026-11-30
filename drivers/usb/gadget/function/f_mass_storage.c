@@ -194,6 +194,12 @@
  * of the Gadget, USB Mass Storage, and SCSI protocols.
  */
 
+/*
+ * This software is contributed or developed by KYOCERA Corporation.
+ * (C) 2018 KYOCERA Corporation
+ * (C) 2020 KYOCERA Corporation
+ * (C) 2022 KYOCERA Corporation
+ */
 
 /* #define VERBOSE_DEBUG */
 /* #define DUMP_MSGS */
@@ -225,6 +231,7 @@
 
 #include "configfs.h"
 
+#include <linux/switch.h>
 
 /*------------------------------------------------------------------------*/
 
@@ -232,6 +239,16 @@
 #define FSG_DRIVER_VERSION	"2009/09/11"
 
 static const char fsg_string_interface[] = "Mass Storage";
+
+#define VENDORNAME_K "KYOCERA"
+#define VENDORNAME_B "BALMUDA"
+#define PRODUCT_NAME		"MSS"
+#define RELEASE_NO		0x0100
+#define KC_VENDOR_NAME		"change_mode"
+
+#define FSG_NO_INTR_EP		1
+#define FSG_NO_DEVICE_STRINGS	1
+#define FSG_NO_OTG		1
 
 #include "storage_common.h"
 #include "f_mass_storage.h"
@@ -314,6 +331,11 @@ struct fsg_common {
 	void			*private_data;
 
 	char inquiry_string[INQUIRY_STRING_LEN];
+
+	/* vendor_cmd (1 char), vendor_data (16 chars) */
+	unsigned char vendor_data[1 + 16];
+	unsigned char vendor_data2[1 + 16];
+	struct switch_dev	*sdev;
 };
 
 struct fsg_dev {
@@ -2057,6 +2079,35 @@ static int do_scsi_command(struct fsg_common *common)
 		/* Fall through */
 
 	default:
+		if (common->cmnd[0] == common->vendor_data[0]) {
+			common->data_size_from_cmnd = 0;
+			/* check cmd */
+			if (!strncmp(&common->cmnd[1], &common->vendor_data[1], 15)) {
+				if (fsg_is_set(common)) {
+					switch_set_state(common->sdev, 0);
+					switch_set_state(common->sdev, 1);
+					reply = 0;
+				}
+				else {
+					printk(KERN_ERR "fsg is not set\n");
+					reply = -EINVAL;
+				}
+			} else if(!strncmp(&common->cmnd[1], &common->vendor_data2[1], 15)) {
+				if (fsg_is_set(common)) {
+					switch_set_state(common->sdev, 0);
+					switch_set_state(common->sdev, 2);
+					reply = 0;
+				}
+				else {
+					printk(KERN_ERR "fsg is not set\n");
+					reply = -EINVAL;
+				}
+			} else {
+				printk(KERN_ERR "check_cmd error!!\n");
+				reply = -EINVAL;
+			}
+			break;
+		}
 unknown_cmnd:
 		common->data_size_from_cmnd = 0;
 		sprintf(unknown, "Unknown x%02x", common->cmnd[0]);
@@ -2838,10 +2889,33 @@ error_sysfs:
 }
 EXPORT_SYMBOL_GPL(fsg_common_create_lun);
 
+extern uint32_t socinfo_get_platform_subtype(void);
+
+#define MIZUKI04 0x04
 int fsg_common_create_luns(struct fsg_common *common, struct fsg_config *cfg)
 {
 	char buf[14];
 	int i, rc;
+	uint32_t hw_subtype;
+	bool is_kc_model = true;
+
+	hw_subtype = socinfo_get_platform_subtype();
+	if (hw_subtype == MIZUKI04) {
+		is_kc_model = false;
+		pr_debug("is_kc_mode is false hw_subtype=0x%x\n", hw_subtype);
+	} else {
+		pr_debug("is_kc_mode is true hw_subtype=0x%x\n", hw_subtype);
+	}
+
+	if (is_kc_model){
+		cfg->vendor_name = VENDORNAME_K;
+	} else {
+		cfg->vendor_name = VENDORNAME_B;
+	}
+
+
+	cfg->product_name	= PRODUCT_NAME;
+	cfg->release		= RELEASE_NO;
 
 	fsg_common_remove_luns(common);
 
@@ -2917,6 +2991,16 @@ static int fsg_bind(struct usb_configuration *c, struct usb_function *f)
 	unsigned		max_burst;
 	int			ret;
 	struct fsg_opts		*opts;
+	uint32_t hw_subtype;
+	bool is_kc_model = true;
+
+	hw_subtype = socinfo_get_platform_subtype();
+	if (hw_subtype == MIZUKI04) {
+		is_kc_model = false;
+		pr_debug("is_kc_mode is false hw_subtype=0x%x\n", hw_subtype);
+	} else {
+		pr_debug("is_kc_mode is true hw_subtype=0x%x\n", hw_subtype);
+	}
 
 	/* Don't allow to bind if we don't have at least one LUN */
 	ret = _fsg_common_get_max_lun(common);
@@ -2931,7 +3015,11 @@ static int fsg_bind(struct usb_configuration *c, struct usb_function *f)
 					  fsg->common->can_stall);
 		if (ret)
 			return ret;
-		fsg_common_set_inquiry_string(fsg->common, NULL, NULL);
+		if (is_kc_model){
+			fsg_common_set_inquiry_string(fsg->common, VENDORNAME_K, PRODUCT_NAME);
+		} else {
+			fsg_common_set_inquiry_string(fsg->common, VENDORNAME_B, PRODUCT_NAME);
+		}
 	}
 
 	if (!common->thread_task) {
@@ -3490,3 +3578,27 @@ void fsg_config_from_params(struct fsg_config *cfg,
 	cfg->fsg_num_buffers = fsg_num_buffers;
 }
 EXPORT_SYMBOL_GPL(fsg_config_from_params);
+
+void set_vendor_sdev(struct fsg_common *common, struct switch_dev *sdevice)
+{
+	common->sdev = sdevice;
+}
+EXPORT_SYMBOL_GPL(set_vendor_sdev);
+
+int set_vendor_cmd_1(const char *buf, struct fsg_common *common)
+{
+	if(common->vendor_data == NULL)
+		return -EINVAL;
+
+	return sscanf(buf, "%2x%16s", (unsigned int*)&common->vendor_data,
+		&common->vendor_data[1]);
+}
+
+int set_vendor_cmd_2(const char *buf, struct fsg_common *common)
+{
+	if(common->vendor_data == NULL)
+		return -EINVAL;
+
+	return sscanf(buf, "%2x%16s", (unsigned int*)&common->vendor_data2,
+		&common->vendor_data2[1]);
+}
