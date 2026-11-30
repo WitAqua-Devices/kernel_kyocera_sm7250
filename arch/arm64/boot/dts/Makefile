@@ -38,6 +38,8 @@ ifneq ($(CONFIG_OF_IGNORE_QCOM_VENDOR_DTS),y)
 endif
 endif
 
+subdir-y += kyocera
+
 dtb-$(CONFIG_OF_ALL_DTBS) := $(patsubst $(dtstree)/%.dts,%.dtb, $(foreach d,$(subdir), $(wildcard $(dtstree)/$(d)/*.dts)))
 
 always		:= $(dtb-y)

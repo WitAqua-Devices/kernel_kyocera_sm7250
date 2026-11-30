@@ -167,6 +167,13 @@ config ARCH_LITO
 	  This enables support for the LITO chipset. If you do not
 	  wish to build a kernel that runs on this chipset, say 'N' here.
 
+config MACH_KYOCERA_KYG01
+	bool "TORQUE 5G (KYG01)"
+	depends on ARCH_LITO
+	help
+	  Build the TORQUE 5G (KYG01) device tree blobs and overlays
+	  from arch/arm64/boot/dts/kyocera.
+
 config ARCH_LAGOON
 	bool "Enable Support for Qualcomm Technologies, Inc. LAGOON"
 	depends on ARCH_QCOM
