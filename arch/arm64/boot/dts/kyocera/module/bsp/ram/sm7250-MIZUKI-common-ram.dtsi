@@ -13,7 +13,7 @@
  */
 
 
-&{/reserved-memory} {
+&reserved_memory {
 	uninit_ram_mem: uninit_ram_region@ffa00000 {
 		compatible = "removed-dma-pool";
 		no-map;

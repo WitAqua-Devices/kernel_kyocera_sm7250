@@ -7,3 +7,6 @@
 	compatible = "qcom,lito";
 	qcom,board-id = <0 0>;
 };
+
+/* Stock Kyocera overlays reference the reserved-memory node by label */
+reserved_memory: &{/reserved-memory} {};
