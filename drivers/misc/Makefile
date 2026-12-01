@@ -84,4 +84,5 @@ obj-$(CONFIG_QTI_XR_SMRTVWR_MISC) += qxr-stdalonevwr.o
 obj-y                           += qrc/
 obj-$(CONFIG_KINECTICS_XR_NORDIC) += kxrctrl/
 obj-$(CONFIG_TI_VIBRATOR)	+= drv2604-vibrator.o
+obj-$(CONFIG_KYG01_FASTBOOT_KEY)	+= kyg01_fastboot_key.o
 obj-y                           += swic/

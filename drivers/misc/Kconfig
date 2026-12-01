@@ -640,6 +640,18 @@ config TI_VIBRATOR
     tristate "TI Vibrator driver"
     default n
 
+config KYG01_FASTBOOT_KEY
+	bool "Reboot into bootloader on FFBM boot or held volume-down"
+	depends on MACH_KYOCERA_KYG01
+	depends on KEYBOARD_GPIO && INPUT_QPNP_POWER_ON && POWER_RESET_QCOM
+	help
+	  The TORQUE 5G (KYG01) bootloader offers no key path into
+	  fastboot, and it cannot be changed. Say Y to make the kernel
+	  turn an FFBM boot, or any boot where volume-down is held during
+	  the first seconds after late init, into a reboot to the
+	  bootloader (fastboot). This gives a key path into fastboot that
+	  depends only on boot.img.
+
 source "drivers/misc/c2port/Kconfig"
 source "drivers/misc/eeprom/Kconfig"
 source "drivers/misc/cb710/Kconfig"
