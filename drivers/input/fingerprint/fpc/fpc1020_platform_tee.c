@@ -805,7 +805,7 @@ static int fb_notifier_callback(struct notifier_block *self,
 	struct drm_panel_notifier *evdata = data;
 	struct fpc1020_data *fpc1020 = container_of(self, struct fpc1020_data, fb_notif);
 	int transition = *(int *)evdata->data;
-	int last_fb_state =-1;
+	int last_fb_state = fpc1020->fb_state;
 
 	if (transition <= DRM_PANEL_BLANK_UNBLANK) {
 		if (event == DRM_PANEL_EARLY_EVENT_BLANK) {
@@ -822,7 +822,12 @@ static int fb_notifier_callback(struct notifier_block *self,
 		else if (event == DRM_PANEL_EVENT_BLANK) {
 			dev_info(fpc1020->dev, "%s: DRM_PANEL POWERDOWN\n", __func__);
 		}
-		fpc1020->fb_state = 1;
+		/*
+		 * Keep reporting the display as unblanked: the Kyocera
+		 * fingerprint HAL stops authenticating on fb_state == 1 and
+		 * only resumes after a power key press, which breaks
+		 * touch-to-unlock while the screen is off.
+		 */
 	}
 	if (fpc1020->fb_state != last_fb_state) {
 		dev_dbg(fpc1020->dev, "%s: fb_state notify!\n", __func__);
